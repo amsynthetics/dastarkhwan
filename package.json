@@ -1,0 +1,13 @@
+{
+  "name": "dastarkhwan",
+  "version": "1.0.0",
+  "description": "Dastarkhwan restaurant system (pilot, 5 tables)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
