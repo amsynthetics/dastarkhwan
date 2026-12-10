@@ -1,0 +1,18 @@
+const test=require('node:test'),assert=require('assert'),{spawn}=require('child_process'),fs=require('fs');
+test('order to payment',async()=>{const f='test-data.json';fs.rmSync(f,{force:true});
+const p=spawn('node',['server.js'],{env:{...process.env,DATA:f,PORT:3999,OWNER_PIN:'111111'}});await new Promise(r=>setTimeout(r,800));
+try{const u='http://localhost:3999/api/';let c='';const post=(n,b)=>fetch(u+n,{method:'POST',headers:{'Content-Type':'application/json',cookie:c},body:JSON.stringify(b)});
+assert.equal((await fetch(u+'state')).status,401);
+c=(await post('login',{role:'owner',pin:'111111'})).headers.get('set-cookie').split(';')[0];
+const get=async()=>(await fetch(u+'state',{headers:{cookie:c}})).json();
+const {qr}=await get();assert.equal(qr.length,5);
+for(const q of qr)assert.equal((await (await fetch(u+'state?t='+q.token)).json()).table,q.n);
+const b={t:qr[0].token,key:'k1',items:[{id:4,q:2}]};await post('order',b);await post('order',b);
+let s=await get();assert.equal(s.orders.length,1);
+assert.equal((await post('pay',{n:1,amount:60,method:'Cash'})).status,400);
+for(const from of ['Received','Preparing','Ready'])await post('advance',{no:1,i:0,from});
+assert.equal((await post('pay',{n:1,amount:60,method:'Cash'})).status,200);
+assert.equal((await post('pay',{n:1,amount:60,method:'Cash'})).status,400);
+s=await get();assert.equal(s.sales,60);assert.equal(s.stock.flour[0],19800);assert(s.tables[0].cleaning);
+await post('toggle',{id:4});assert.equal((await post('order',{...b,t:qr[1].token})).status,400);
+}finally{p.kill();fs.rmSync(f,{force:true})}});

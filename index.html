@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dastarkhwan</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>body{margin:0;background:#f3f6f4;color:#122b27;font:16px/1.5 system-ui}header{background:#0f4a40;color:#fff;padding:20px;border-bottom:6px solid #eaa21b}h1{margin:0;font:700 28px Georgia}main{max-width:960px;margin:auto;padding:12px 12px 120px}.g{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.c{background:#fff;border-radius:10px;padding:12px}button,input,select{font:inherit;padding:8px 12px;margin:3px;border-radius:6px;border:1px solid #0f4a40}button{background:#0f4a40;color:#fff;cursor:pointer}#msg{position:fixed;bottom:0;left:0;right:0;background:#eaa21b;text-align:center}.late{border:3px solid #b3261e}</style>
+<header><h1>Dastarkhwan</h1><div id="sub"></div></header><main id="app"></main><div id="msg" role="status"></div>
+<script>
+const t=new URLSearchParams(location.search).get('t'),$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),rs=n=>'Rs '+n.toLocaleString('en-PK');
+let S,cart={},key;
+const btn=(label,code)=>`<button onclick="${code}">${label}</button>`,card=(h,c='')=>`<div class="c ${c}">${h}</div>`,grid=a=>`<div class="g">${a.join('')||card('Nothing waiting.')}</div>`;
+async function post(path,body){try{const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();$('msg').textContent=d.error||'';await load();return r.ok}catch{$('msg').textContent='Not confirmed. Check the connection and try again.'}}
+async function load(){const r=await fetch('/api/state'+(t?'?t='+encodeURIComponent(t):'')),d=await r.json();if(!r.ok){S=null;$('app').innerHTML=r.status==401?card(`<h2>Staff sign in</h2><select id="role"><option>owner<option>kitchen<option>waiter<option>cashier</select><input id="pin" type="password" placeholder="PIN">${btn('Sign in',"post('login',{role:$('role').value,pin:$('pin').value})")}`):card(esc(d.error));return}S=d;draw()}
+const lines=(o,can)=>o.items.map((i,n)=>`<div>${i.q} × ${esc(i.name)} <b>${o.cancelled?'Cancelled':i.status}</b> <small>${esc(i.note)}</small>${can.includes(i.status)&&!o.cancelled?btn({Received:'Start',Preparing:'Mark ready',Ready:'Mark served'}[i.status],`post('advance',{no:${o.no},i:${n},from:'${i.status}'})`):''}</div>`).join('');
+const ticket=(o,can)=>{const m=Math.floor((Date.now()-(o.started||o.at))/60000),live=!o.cancelled&&o.items.some(i=>i.status==='Received'||i.status==='Preparing');return card(`<b>Order ${o.no}, table ${o.table}</b> ${live?m+' min':''}${lines(o,can)}`,live&&m>=20?'late':'')};
+function add(id,d){cart[id]=Math.max(0,Math.min(20,(cart[id]||0)+d));key=null;draw()}
+async function place(){key??=Date.now()+'-'+Math.random();const items=Object.entries(cart).filter(e=>e[1]).map(([id,q])=>({id:+id,q,note:$('note').value}));if(await post('order',{t,items,key})){cart={};key=null;draw()}}
+function draw(){const note=$('note')?.value||'';let h='';
+if(t){$('sub').textContent='Table '+S.table;const total=S.menu.reduce((a,m)=>a+m.price*(cart[m.id]||0),0);
+h=['Waiter','Water','Bill','Help'].map(x=>btn(x==='Help'?'Ask for help':x==='Bill'?'Request bill':'Request '+x.toLowerCase(),`post('request',{t,type:'${x}'})`)).join('')+[...new Set(S.menu.map(m=>m.cat))].map(c=>`<h2>${c}</h2>`+grid(S.menu.filter(m=>m.cat===c).map(m=>card(`<b>${m.name}</b><br>${rs(m.price)}<br>`+(m.on?btn('−',`add(${m.id},-1)`)+(cart[m.id]||0)+btn('+',`add(${m.id},1)`):'Sold out'))))).join('')+`<h2>Your order: ${rs(total)}</h2><input id="note" placeholder="Special instructions" value="${esc(note)}">${btn('Place order, pay at counter','place()')}`+grid(S.orders.map(o=>ticket(o,[])))}
+else{const r=S.role,o=r==='owner';$('sub').textContent=r;
+if(o)h+=card(`Paid sales today: <b>${rs(S.sales)}</b>`);
+h+='<h2>Requests</h2>'+grid(S.requests.map(q=>card(`Table ${q.table}: ${q.type} ${r!=='kitchen'?btn('Done',`post('done',{id:'${q.id}'})`):''}`)));
+h+='<h2>Orders</h2>'+grid(S.orders.map(x=>ticket(x,o?['Received','Preparing','Ready']:r==='kitchen'?['Received','Preparing']:r==='waiter'?['Ready']:[])+(o&&!x.cancelled&&x.items.every(i=>i.status==='Received')?btn('Cancel order '+x.no,`cancel(${x.no})`):'')));
+h+='<h2>Tables</h2>'+grid(S.tables.map(x=>card(`<b>Table ${x.n}</b> ${x.cleaning?'Cleaning':x.total?rs(x.total):'Available'} `+(x.cleaning&&(o||r==='waiter')?btn('Cleaned',`post('clean',{n:${x.n}})`):'')+(x.total&&(o||r==='cashier')?['Cash','Card','Digital'].map(m=>btn(m+' received',`post('pay',{n:${x.n},amount:${x.total},method:'${m}'})`)).join('')+btn('Print bill',`bill(${x.n})`):''))));
+if(o)h+='<h2>Stock (g, ml, bottles)</h2>'+grid(Object.entries(S.stock).map(([k,[q,min]])=>card(`${k}: ${q} ${btn('Add stock',`post('stock',{k:'${k}',add:Number(prompt('Quantity to add'))})`)}`,q<=min?'late':'')))+'<h2>Menu availability</h2>'+S.menu.map(m=>btn(m.name+(m.on?': on':': sold out'),`post('toggle',{id:${m.id}})`)).join('')+'<h2>Table QR codes</h2>'+grid(S.qr.map(q=>card(`Table ${q.n}<div id="qr${q.n}"></div><a href="/?t=${q.token}">Open ordering page</a>`)))}
+$('app').innerHTML=h;
+if(S.qr&&window.QRCode)S.qr.forEach(q=>new QRCode($('qr'+q.n),{text:location.origin+'/?t='+q.token,width:180,height:180}))}
+function cancel(no){const reason=prompt('Reason for cancelling');if(reason)post('cancel',{no,reason})}
+function bill(n){const list=S.orders.filter(o=>o.table===n&&!o.cancelled);$('app').innerHTML=card(`<h2>Bill, table ${n}</h2>${list.map(o=>o.items.map(i=>`<div>${i.q} × ${esc(i.name)}: ${rs(i.q*i.price)}</div>`).join('')).join('')}<b>Total ${rs(S.tables[n-1].total)}</b>`);print();draw()}
+const es=new EventSource('/api/events');es.onmessage=load;es.onopen=()=>{$('msg').textContent='';load()};es.onerror=()=>$('msg').textContent='Reconnecting…';setInterval(()=>S&&!t&&document.activeElement.tagName!=='INPUT'&&draw(),30000);load();
+</script>
