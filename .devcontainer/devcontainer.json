@@ -1,0 +1,1 @@
+{"customizations":{"vscode":{"extensions":[]}},"forwardPorts":[3000],"image":"mcr.microsoft.com/devcontainers/javascript-node:1-20-bookworm","name":"Dastarkhwan","portsAttributes":{"3000":{"label":"Dastarkhwan","onAutoForward":"notify"}},"postStartCommand":"nohup node server.js > server.log 2>&1 & sleep 2; cat server.log"}
